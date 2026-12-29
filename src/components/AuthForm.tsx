@@ -4,8 +4,9 @@ import { useAuth } from '../lib/auth'
 import { checkNewPassword } from '../lib/password'
 
 /** Formulario de acceso y registro. Con `fixedEmail` (invitaciones) el correo no se puede cambiar. */
-export function AuthForm({ fixedEmail, defaultMode = 'login' }: { fixedEmail?: string; defaultMode?: 'login' | 'register' }) {
+export function AuthForm({ fixedEmail, defaultMode = 'login', headingLevel = 2 }: { fixedEmail?: string; defaultMode?: 'login' | 'register'; headingLevel?: 1 | 2 }) {
   const { signIn, signUp, requestPasswordReset } = useAuth()
+  const Heading = headingLevel === 1 ? 'h1' : 'h2'
   const [mode, setMode] = useState<'login' | 'register' | 'reset'>(defaultMode)
   const [sent, setSent] = useState(false)
   const [email, setEmail] = useState(fixedEmail ?? '')
@@ -43,7 +44,7 @@ export function AuthForm({ fixedEmail, defaultMode = 'login' }: { fixedEmail?: s
 
   return (
     <form className="card form" onSubmit={onSubmit}>
-      <h2>{mode === 'login' ? 'Iniciar sesión' : mode === 'register' ? 'Crear cuenta' : 'Recuperar contraseña'}</h2>
+      <Heading>{mode === 'login' ? 'Iniciar sesión' : mode === 'register' ? 'Crear cuenta' : 'Recuperar contraseña'}</Heading>
       {mode === 'reset' && sent && <p role="status">Si ese correo tiene una cuenta, te enviamos un enlace para elegir una contraseña nueva. Revisa también la carpeta de correo no deseado.</p>}
       {mode === 'register' && (
         <label>
