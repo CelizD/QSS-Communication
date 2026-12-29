@@ -1,7 +1,5 @@
 :root { font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: #142b45; background: #f6f7fb; }
 body { margin: 0; }
-.status { max-width: 36rem; margin: 4rem auto; padding: 0 1.25rem; }
-.status h1 { margin-bottom: 0.25rem; }
 * { box-sizing: border-box; }
 h1 { font-size: 1.6rem; margin: 0 0 1rem; }
 h2 { font-size: 1.2rem; margin: 1.5rem 0 0.75rem; }
@@ -388,6 +386,7 @@ body { background: #f3f6fa; font-feature-settings: 'cv11', 'ss01'; -webkit-font-
 .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: #f5f7fb; border-right: 1px solid var(--line); padding: 1rem 0.75rem; gap: 0.5rem; overflow: hidden; }
 .sb-brand { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0 0.4rem 0.4rem; position: relative; }
 .sb-brand .bell { margin-left: auto; }
+.app-grid > .sidebar { overflow: visible; z-index: 4; }
 .sb-brand .bell-panel { left: 0; right: auto; top: 2.8rem; width: 22rem; }
 .sb-org { margin: 0; padding: 0 0.5rem 0.4rem; font-size: 0.8rem; border-bottom: 1px solid var(--line); }
 .sb-nav { flex: 1 1 auto; overflow-y: auto; min-height: 0; margin: 0 -0.25rem; padding: 0 0.25rem; }
@@ -404,7 +403,7 @@ body { background: #f3f6fa; font-feature-settings: 'cv11', 'ss01'; -webkit-font-
 .theme-switch { font-size: 0.78rem; color: var(--muted); font-weight: 600; display: grid; gap: 0.15rem; }
 .theme-switch select { padding: 0.3rem 0.5rem; font-size: 0.88rem; min-height: 0; border-radius: 10px; }
 .profile-theme { max-width: 16rem; margin-bottom: 0.75rem; }
-.app-grid > .content { max-width: 70rem; width: 100%; padding-top: 1.75rem; }
+.app-grid > .content { max-width: 78rem; width: 100%; padding: 2rem clamp(1.25rem, 3vw, 3rem) max(4rem, env(safe-area-inset-bottom)); }
 .app-grid > .content > .tabs { display: none; }
 
 /* Celular y tablet: pestañas deslizables arriba del contenido */
@@ -1048,7 +1047,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shad
 .sidebar.drawer { box-shadow: 20px 0 60px rgba(0, 0, 0, 0.16); }
 
 /* Encabezado de página y pestañas */
-.page-header { border-bottom: 0; padding-bottom: 0; margin-bottom: 1.25rem; }
+.page-header { border-bottom: 1px solid var(--line); padding-bottom: 1rem; margin-bottom: 1.35rem; }
 .section-pill { border-radius: 999px; background: #f2f8ff; color: var(--qss-blue); }
 .section-pill::before { background: var(--qss-blue); }
 .tabs.sub, .side-main > .tabs:not(.sub) { border-radius: 12px; background: #e8ecf1; }
@@ -1083,9 +1082,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shad
 
 /* Barra inferior estilo QSS (celular/PWA) */
 .bottom-bar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;background:rgba(251,251,253,.92);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid rgba(0,0,0,.08);padding-bottom:env(safe-area-inset-bottom)}
-.bottom-bar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;padding:6px 2px;background:none;border:0;border-radius:0;color:#86868b;font-size:10px;font-weight:500;cursor:pointer}
-.bottom-bar button.active{color:#0071e3}
+.bottom-bar button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;padding:6px 2px;background:none;border:0;border-radius:0;color:var(--muted);font-size:11px;font-weight:600;cursor:pointer}
+.bottom-bar button.active{color:var(--brand-dark);background:var(--brand-soft)}
 .bottom-bar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mobile-shell:has(.bottom-bar) .content{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 :root[data-theme='dark'] .bottom-bar{background:rgba(28,28,30,.92);border-top-color:rgba(255,255,255,.12)}
+:root[data-theme='high-contrast'] .bottom-bar{background:#000;border-top-color:#fff}
+:root[data-theme='high-contrast'] .bottom-bar button.active{background:#ffd400;color:#000}
 @media (min-width:1024px){.bottom-bar{display:none}}

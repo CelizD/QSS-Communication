@@ -84,6 +84,14 @@ describe('startCheckout', () => {
     expect(r).toEqual({ status: 200, body: { url: 'https://stripe.test/c' } })
     expect(calls).toEqual(['customer', 'save', `checkout:cus_new:${Math.floor(new Date('2026-12-20T00:00:00Z').getTime() / 1000)}`])
   })
+  it('devuelve al portal de proveedores cuando corresponde al contratista', async () => {
+    const createCheckout: CheckoutDeps['createCheckout'] = async ({ successUrl, cancelUrl }) => {
+      expect(successUrl).toBe('https://app.test/proveedores?billing=success')
+      expect(cancelUrl).toBe('https://app.test/proveedores?billing=cancel')
+      return 'https://stripe.test/c'
+    }
+    expect((await startCheckout(deps({ returnPath: '/proveedores', createCheckout }), 'Bearer good', T, 'growth')).status).toBe(200)
+  })
   it('sin prueba restante útil no manda trial_end', async () => {
     const calls: string[] = []
     await startCheckout(deps({ getSubscription: async () => ({ stripe_customer_id: 'cus_x', stripe_subscription_id: null, status: 'trialing', trial_ends_at: '2026-12-14T00:00:00Z' }) }, calls), 'Bearer good', T, 'growth')

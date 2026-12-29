@@ -124,5 +124,6 @@ export function contractorCheckoutDeps(admin: NonNullable<ReturnType<typeof admi
       return (await stripe.billingPortal.sessions.create({ customer, return_url: returnUrl })).url
     },
     appUrl: resolveAppUrl(process.env.APP_URL),
+    returnPath: '/proveedores',
   }
 }

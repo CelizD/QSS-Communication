@@ -6,38 +6,30 @@ export function registerServiceWorker(): void {
   })
 }
 
-/** Lee `?open=<destino>` (de un aviso push) y lo quita de la barra de direcciones. */
-export function consumeOpenParam<T extends string>(allowed: readonly T[]): T | null {
+function readParam(name: string): string | null {
   if (typeof window === 'undefined') return null
-  const p = new URLSearchParams(window.location.search)
-  const v = p.get('open')
-  if (v === null) return null
-  p.delete('open')
-  const qs = p.toString()
-  window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
-  return (allowed as readonly string[]).includes(v) ? (v as T) : null
+  return new URLSearchParams(window.location.search).get(name)
 }
 
-/** Lee `?verify=<código>` (del QR de un pase de acceso) y lo quita de la barra de direcciones. */
-export function consumeVerifyParam(): string | null {
-  if (typeof window === 'undefined') return null
-  const p = new URLSearchParams(window.location.search)
-  const v = p.get('verify')
-  if (v === null) return null
-  p.delete('verify')
-  const qs = p.toString()
-  window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
-  return /^[0-9A-Fa-f]{16}$/.test(v) ? v.toUpperCase() : null
+export function clearEntryParams(...names: string[]): void {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (!names.some((name) => url.searchParams.has(name))) return
+  for (const name of names) url.searchParams.delete(name)
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
 }
 
-/** Lee `?billing=success|cancel` (al regresar de Stripe) y lo quita de la barra de direcciones. */
-export function consumeBillingParam(): 'success' | 'cancel' | null {
-  if (typeof window === 'undefined') return null
-  const p = new URLSearchParams(window.location.search)
-  const v = p.get('billing')
-  if (v === null) return null
-  p.delete('billing')
-  const qs = p.toString()
-  window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash)
-  return v === 'success' || v === 'cancel' ? v : null
+export function readOpenParam<T extends string>(allowed: readonly T[]): T | null {
+  const value = readParam('open')
+  return value && (allowed as readonly string[]).includes(value) ? value as T : null
+}
+
+export function readVerifyParam(): string | null {
+  const value = readParam('verify')
+  return value && /^[0-9A-Fa-f]{16}$/.test(value) ? value.toUpperCase() : null
+}
+
+export function readBillingParam(): 'success' | 'cancel' | null {
+  const value = readParam('billing')
+  return value === 'success' || value === 'cancel' ? value : null
 }

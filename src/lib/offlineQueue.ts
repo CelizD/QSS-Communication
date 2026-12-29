@@ -133,13 +133,14 @@ export class WorkQueue {
   }
 
   /** Envía lo pendiente en orden. Un rechazo del servidor detiene solo ese trabajo; la falta de señal detiene todo. */
-  flush(userId: string): Promise<'done' | 'offline'> {
+  flush(userId: string, shouldContinue = () => true): Promise<'done' | 'offline'> {
     const active = this.flushing.get(userId)
     if (active) return active
     const run = (async () => {
       const blocked = new Set<string>()
       try {
         for (const item of await this.list(userId)) {
+          if (!shouldContinue()) break
           if (item.state === 'failed') blocked.add(item.workId)
           if (item.state !== 'pending' || blocked.has(item.workId)) continue
           try {

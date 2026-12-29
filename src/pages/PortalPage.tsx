@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { initialOf } from '../lib/initial'
-import { consumeOpenParam } from '../lib/pwa'
+import { clearEntryParams, readBillingParam, readOpenParam } from '../lib/pwa'
 import { AnnouncementsPanel } from '../components/AnnouncementsPanel'
 import { MessagesPanel } from '../components/MessagesPanel'
 import { NotificationsBell, type NavTarget } from '../components/NotificationsBell'
@@ -30,25 +30,31 @@ export function PortalPage({
   memberships,
   contractors = [],
   onReloadContext,
+  workspaceLink,
 }: {
   memberships: ExternalMembership[]
   contractors?: ContractorMembership[]
   onReloadContext?: () => void
+  workspaceLink?: ReactNode
 }) {
   const [index, setIndex] = useState(0)
+  const contractor = contractors[0] ?? null
+  const [billing] = useState(readBillingParam)
   const [tab, setTab] = useState<Tab>(() => {
-    const t = consumeOpenParam(['messages', 'announcements', 'documents', 'work'] as const)
+    if (billing && contractor) return 'plan'
+    const t = readOpenParam(['messages', 'announcements', 'documents', 'work'] as const)
     return t ? FROM_TARGET[t] : 'comunicados'
   })
-  const contractor = contractors[0] ?? null
+  useEffect(() => clearEntryParams('billing', 'open'), [])
 
   if (memberships.length === 0 && contractor) {
     return (
       <Shell title={contractor.contractor.name} subtitle="Portal de contratista" section="Mi plan" guide="external">
+        {workspaceLink && <p>{workspaceLink}</p>}
         <p className="banner warn" role="status">
           Tu cuenta contratista está lista. Cuando una empresa cliente te invite por correo, aparecerá aquí y podrás gestionar sus órdenes de mantenimiento.
         </p>
-        <ContractorBillingPanel contractor={contractor} memberships={[]} onCreated={onReloadContext} />
+        <ContractorBillingPanel contractor={contractor} memberships={[]} onCreated={onReloadContext} justPaid={billing === 'success'} />
       </Shell>
     )
   }
@@ -101,6 +107,7 @@ export function PortalPage({
       section={L[tab]}
       right={<NotificationsBell onNavigate={(t) => setTab(FROM_TARGET[t])} />}
     >
+      {workspaceLink && <p>{workspaceLink}</p>}
       <div className="portal-head">
         <span className="who-block" data-initial={initialOf(m.tenant.name)}>
           <strong>{m.tenant.name}</strong>
@@ -158,7 +165,7 @@ export function PortalPage({
       {tab === 'contratos' && isLead && <ContractsPanel key={`c-${m.id}`} tenantId={m.tenant.id} canManage={false} companies={[m.company]} />}
       {tab === 'evaluaciones' && isLead && <RatingsPanel key={`r-${m.id}`} tenantId={m.tenant.id} canManage={false} />}
       {tab === 'equipo' && isLead && <TeamSection key={`t-${m.id}`} membership={m} />}
-      {tab === 'plan' && showPlan && <ContractorBillingPanel contractor={contractor} memberships={memberships} onCreated={onReloadContext} />}
+      {tab === 'plan' && showPlan && <ContractorBillingPanel contractor={contractor} memberships={memberships} onCreated={onReloadContext} justPaid={billing === 'success'} />}
       </section>
     </Shell>
   )

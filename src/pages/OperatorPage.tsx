@@ -96,6 +96,15 @@ export function OperatorPage() {
   const all = tenants.data ?? []
   const shown = all.filter((t) => t.name.toLowerCase().includes(q.trim().toLowerCase()) && (!only || t.status === only))
   if (op.loading) return <main className="center">Cargando…</main>
+  if (op.error) {
+    return (
+      <main className="center">
+        <ErrorNote message="No se pudo comprobar tu acceso a la consola." />
+        <button type="button" className="btn" onClick={op.reload}>Reintentar</button>
+        <Link to="/">Volver</Link>
+      </main>
+    )
+  }
   if (!op.data) {
     return (
       <main className="center">

@@ -44,18 +44,24 @@ describe('Shell móvil / PWA con menú de hamburguesa', () => {
     const drawer = document.getElementById('app-drawer')!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(drawer.className).not.toContain('is-open')
+    expect(drawer.hasAttribute('inert')).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Turnos' })).toBeNull()
     expect(screen.getByText('Trabajos', { selector: '.section-pill' })).toBeTruthy()
 
     // Abrir con hamburguesa
+    toggle.focus()
     fireEvent.click(toggle)
     expect(drawer.className).toContain('is-open')
     expect(document.body.style.overflow).toBe('hidden')
+    expect(drawer.hasAttribute('inert')).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cerrar menú' }))
 
     // Cerrar al elegir una sección del menú
     fireEvent.click(screen.getByRole('button', { name: 'Turnos' }))
     expect(onSelect).toHaveBeenCalledTimes(1)
     expect(drawer.className).not.toContain('is-open')
     expect(document.body.style.overflow).toBe('')
+    expect(document.activeElement).toBe(toggle)
 
     // Reabrir y cerrar con Escape
     fireEvent.click(screen.getByRole('button', { name: 'Abrir menú' }))

@@ -6,7 +6,7 @@ const scoped = (key: string) => `${PREFIX}${activeScope ? `${activeScope}.` : ''
 
 export function cacheSetScope(userId: string | null): void {
   if (activeScope !== userId) {
-    cacheClear()
+    removeCacheEntries(userId === null ? null : `${PREFIX}${userId}.`)
     activeScope = userId
   }
 }
@@ -29,8 +29,14 @@ export function cacheGet<T>(key: string): T | null {
 }
 
 export function cacheClear(): void {
+  removeCacheEntries(null)
+}
+
+function removeCacheEntries(keepPrefix: string | null): void {
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith(PREFIX)) localStorage.removeItem(k)
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith(PREFIX) && (!keepPrefix || !k.startsWith(keepPrefix))) localStorage.removeItem(k)
+    }
   } catch {
     /* ignorar */
   }

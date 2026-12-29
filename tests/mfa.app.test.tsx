@@ -3,21 +3,22 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const a = vi.hoisted(() => ({ getMfaState: vi.fn(), loadContext: vi.fn() }))
+const a = vi.hoisted(() => ({ getMfaState: vi.fn(), loadContext: vi.fn(), workCheckIn: vi.fn() }))
 vi.mock('../src/lib/api', () => ({ MFA_REQUIRED_EVENT: 'qssc:mfa-required', listMyInvitations: async () => [], acceptMyInvitation: async () => {}, ...a }))
 vi.mock('../src/lib/supabase', () => ({ supabase: {}, isSupabaseConfigured: true }))
 vi.mock('../src/lib/auth', () => ({ AuthProvider: ({ children }: { children: unknown }) => <>{children as never}</>, useAuth: () => ({ session: { user: { id: 'u1' } }, loading: false }) }))
 vi.mock('../src/components/MfaPanel', () => ({ MfaGate: ({ onDone }: { onDone: () => void }) => <button onClick={onDone}>PANTALLA-2FA</button> }))
-vi.mock('../src/pages/PanelPage', () => ({ PanelPage: () => <p>PANEL</p> }))
-vi.mock('../src/pages/PortalPage', () => ({ PortalPage: () => <p>PORTAL</p> }))
+vi.mock('../src/pages/PanelPage', () => ({ PanelPage: ({ workspaceLink }: { workspaceLink?: React.ReactNode }) => <><p>PANEL</p>{workspaceLink}</> }))
+vi.mock('../src/pages/PortalPage', () => ({ PortalPage: ({ workspaceLink }: { workspaceLink?: React.ReactNode }) => <><p>PORTAL</p>{workspaceLink}</> }))
 vi.mock('../src/pages/OnboardingPage', () => ({ OnboardingPage: () => <p>ONBOARDING</p> }))
 import { App } from '../src/App'
+import { getQueue, resetQueueForTests } from '../src/lib/workActions'
 
 const ctx = { tenants: [{ role: 'admin', tenant: { id: 't1', name: 'T' } }], externals: [] }
 const ok = { ok: true, required: false, enrolled: false, aal: 'aal1' }
 const blocked = { ok: false, required: true, enrolled: true, aal: 'aal1' }
 const renderApp = () => render(<MemoryRouter><App /></MemoryRouter>)
-beforeEach(() => { a.loadContext.mockResolvedValue(ctx) })
+beforeEach(() => { resetQueueForTests(); a.loadContext.mockResolvedValue(ctx) })
 afterEach(() => { cleanup(); Object.values(a).forEach((f) => f.mockReset()) })
 
 describe('app y verificación en dos pasos', () => {
@@ -25,6 +26,24 @@ describe('app y verificación en dos pasos', () => {
     a.getMfaState.mockResolvedValue(ok)
     renderApp()
     expect(await screen.findByText('PANEL')).toBeTruthy()
+  })
+  it('permite cambiar de panel cuando la cuenta tiene ambos roles', async () => {
+    a.getMfaState.mockResolvedValue(ok)
+    a.loadContext.mockResolvedValue({ ...ctx, externals: [{ id: 'm1' }] })
+    renderApp()
+    await screen.findByText('PANEL')
+    fireEvent.click(screen.getByRole('link', { name: 'Ir al portal de proveedores' }))
+    await screen.findByText('PORTAL')
+    fireEvent.click(screen.getByRole('link', { name: 'Ir al panel de empresa' }))
+    expect(await screen.findByText('PANEL')).toBeTruthy()
+  })
+  it('reenvía trabajos al recuperar conexión desde el panel general', async () => {
+    a.getMfaState.mockResolvedValue(ok)
+    renderApp()
+    await screen.findByText('PANEL')
+    await getQueue().enqueue({ userId: 'u1', tenantId: 't1', companyId: 'c1', workId: 'w1', kind: 'check_in', at: '2026-01-01T00:00:00Z', pos: null })
+    act(() => { window.dispatchEvent(new Event('online')) })
+    await waitFor(() => expect(a.workCheckIn).toHaveBeenCalledWith('w1', null, '2026-01-01T00:00:00Z'))
   })
   it('si falta verificar, muestra la pantalla del código y NO carga las empresas', async () => {
     a.getMfaState.mockResolvedValue(blocked)
