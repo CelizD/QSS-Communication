@@ -337,18 +337,16 @@ export interface SyncDeps {
   now?: () => number
 }
 
-const norm = (s: string) => (s === 'completed' ? 'completed' : s === 'cancelled' || s === 'rejected' ? 'closed' : 'open')
-
-/** Barrido de respaldo: por si un webhook se perdió. Idempotente (la entrega se identifica por orden + estado). */
+/** Barrido de respaldo: la base compara cada observación con la orden guardada. */
 export async function pollConnections(deps: SyncDeps, tenantId?: string, budgetMs = 40_000): Promise<{ polled: number; failed: number; applied: number }> {
   const start = (deps.now ?? Date.now)()
   let polled = 0, failed = 0, applied = 0
   for (const t of await deps.pollTargets(tenantId)) {
-    if ((deps.now ?? Date.now)() - start > budgetMs) break
+    if ((deps.now ?? Date.now)() - start >= budgetMs) break
     try {
       const orders = await deps.client.listOrders(t.baseUrl, deps.decrypt(t.apiKeyEnc))
       for (const o of orders) {
-        const out = await deps.ingest(t.tenantId, `poll:${o.orderId}:${norm(o.status)}`, 'work_order.sync', { ...o })
+        const out = await deps.ingest(t.tenantId, `poll:${o.orderId}`, 'work_order.sync', { ...o })
         if (out === 'applied') applied += 1
       }
       await deps.pollResult(t.tenantId, null)
@@ -361,10 +359,17 @@ export async function pollConnections(deps: SyncDeps, tenantId?: string, budgetM
   return { polled, failed, applied }
 }
 
+// El cliente espera hasta 10 s por QSS. Deja margen para la reserva y el registro del resultado.
+const OUTBOX_SEND_RESERVE_MS = 15_000
+
 /** Envía a QSS los cambios pendientes (oferta, aceptación/rechazo, iniciar y completar). Los fallos se reintentan hasta 5 veces. */
-export async function processOutbox(deps: SyncDeps, limit = 20, tenantId?: string): Promise<{ sent: number; failed: number }> {
+export async function processOutbox(deps: SyncDeps, limit = 20, tenantId?: string, deadline = (deps.now ?? Date.now)() + 40_000): Promise<{ sent: number; failed: number }> {
   let sent = 0, failed = 0
-  for (const item of await deps.claim(limit, tenantId)) {
+  const now = deps.now ?? Date.now
+  for (let i = 0; i < limit && deadline - now() >= OUTBOX_SEND_RESERVE_MS; i += 1) {
+    // La reserva cuenta como intento. Solo se toma el envío que se va a procesar.
+    const [item] = await deps.claim(1, tenantId)
+    if (!item) break
     try {
       const apiKey = deps.decrypt(item.apiKeyEnc)
       if (isCommentAction(item.action)) {
@@ -424,7 +429,7 @@ export async function syncProviders(deps: SyncDeps, tenantId?: string, budgetMs 
   const start = (deps.now ?? Date.now)()
   let synced = 0, failed = 0
   for (const t of await deps.pollTargets(tenantId)) {
-    if ((deps.now ?? Date.now)() - start > budgetMs) break
+    if ((deps.now ?? Date.now)() - start >= budgetMs) break
     try {
       const providers = await deps.providerSnapshot(t.tenantId)
       await deps.client.syncProviders(t.baseUrl, deps.decrypt(t.apiKeyEnc), providers.slice(0, 500))

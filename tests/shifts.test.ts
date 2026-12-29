@@ -296,10 +296,15 @@ describe('agenda: quién ve qué', () => {
     }
   })
   it('los periodos salen con fin exclusivo (día siguiente a las 00:00)', async () => {
-    const b = (await sched('ana')).find((x) => x.entry === 'block' && x.member_id === mTec)!
-    const iso = (v: unknown) => new Date(v as string).toISOString()
-    expect(iso(b.starts_at)).toBe(`${d(10)}T00:00:00.000Z`)
-    expect(iso(b.ends_at)).toBe(`${d(13)}T00:00:00.000Z`)
+    await as('ana')
+    const [b] = await q<{ starts_at: string; ends_at: string }>(
+      `SELECT to_char(starts_at, 'YYYY-MM-DD HH24:MI:SS') AS starts_at,
+              to_char(ends_at, 'YYYY-MM-DD HH24:MI:SS') AS ends_at
+         FROM public.list_schedule($1, $2::date, $3::date)
+        WHERE entry = 'block' AND member_id = $4`,
+      [tA, d(-5), d(40), mTec],
+    )
+    expect(b).toEqual({ starts_at: `${d(10)} 00:00:00`, ends_at: `${d(13)} 00:00:00` })
   })
   it('el responsable ve todo de su proveedor con tipo y nota, y nada de otro proveedor', async () => {
     const r = await sched('pedro')

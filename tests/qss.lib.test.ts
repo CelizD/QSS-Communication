@@ -168,6 +168,11 @@ describe('receptor del webhook', () => {
 describe('sincronización', () => {
   const base = (over: Partial<SyncDeps> = {}) => {
     const log = { ingest: [] as string[], poll: [] as Array<[string, string | null]>, outbox: [] as Array<[string, string | null]>, status: [] as string[] }
+    const pending: Awaited<ReturnType<SyncDeps['claim']>> = [
+      { id: 'o1', action: 'start', qssOrderId: 'wo-1', baseUrl: 'https://x.com', apiKeyEnc: 'ok' },
+      { id: 'o2', action: 'complete', qssOrderId: 'wo-2', baseUrl: 'https://x.com', apiKeyEnc: 'ok' },
+      { id: 'o3', action: 'complete', qssOrderId: 'wo-3', baseUrl: 'https://y.com', apiKeyEnc: 'bad' },
+    ]
     const deps: SyncDeps = {
       client: {
         listOrders: async (_u, k) => {
@@ -183,27 +188,40 @@ describe('sincronización', () => {
       pollTargets: async () => [{ tenantId: 'T1', baseUrl: 'https://x.com', apiKeyEnc: 'ok' }, { tenantId: 'T2', baseUrl: 'https://y.com', apiKeyEnc: 'bad' }],
       pollResult: async (t, e) => void log.poll.push([t, e]),
       ingest: async (t, d) => (log.ingest.push(`${t}|${d}`), 'applied'),
-      claim: async () => [
-        { id: 'o1', action: 'start', qssOrderId: 'wo-1', baseUrl: 'https://x.com', apiKeyEnc: 'ok' },
-        { id: 'o2', action: 'complete', qssOrderId: 'wo-2', baseUrl: 'https://x.com', apiKeyEnc: 'ok' },
-        { id: 'o3', action: 'complete', qssOrderId: 'wo-3', baseUrl: 'https://y.com', apiKeyEnc: 'bad' },
-      ],
+      claim: async (limit) => pending.splice(0, limit),
       outboxResult: async (id, e) => void log.outbox.push([id, e]),
       ...over,
     }
     return { deps, log }
   }
-  it('el barrido identifica cada entrega por orden + estado y una empresa con error no frena a las demás', async () => {
+  it('el barrido identifica la orden y una empresa con error no frena a las demás', async () => {
     const { deps, log } = base()
     const r = await pollConnections(deps)
     expect(r).toEqual({ polled: 1, failed: 1, applied: 2 })
-    expect(log.ingest).toEqual(['T1|poll:a:completed', 'T1|poll:b:open'])
+    expect(log.ingest).toEqual(['T1|poll:a', 'T1|poll:b'])
     expect(log.poll).toEqual([['T1', null], ['T2', 'QSS rechazó la clave']])
   })
   it('respeta el presupuesto de tiempo', async () => {
     let t = 0
     const { deps } = base({ now: () => (t += 30_000) })
     expect((await pollConnections(deps, undefined, 40_000)).polled).toBeLessThanOrEqual(1)
+  })
+  it('solo reserva el envío que puede procesar dentro del presupuesto', async () => {
+    let time = 0
+    const { deps, log } = base({ now: () => time })
+    const claim = deps.claim
+    const limits: number[] = []
+    deps.claim = async (limit, tenantId) => {
+      limits.push(limit)
+      expect(tenantId).toBe('T1')
+      return claim(limit, tenantId)
+    }
+    deps.client.setStatus = async () => { time += 10_000 }
+
+    expect(await processOutbox(deps, 50, 'T1', 20_000)).toEqual({ sent: 1, failed: 0 })
+    expect(limits).toEqual([1])
+    expect(log.outbox).toEqual([['o1', null]])
+    expect((await claim(1))[0]?.id).toBe('o2')
   })
   it('el envío manda "iniciar" y "completar" con el estado correcto y reporta fallos sin perder los demás', async () => {
     const { deps, log } = base()

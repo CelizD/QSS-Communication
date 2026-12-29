@@ -93,7 +93,7 @@ describe('envío de comentarios a QSS', () => {
     pollTargets: async () => [],
     pollResult: async () => {},
     ingest: async () => 'applied',
-    claim: async () => [{ id: 'o1', action: 'comment:11111111-1111-1111-1111-111111111111', qssOrderId: '55', baseUrl: 'https://qss.example.com', apiKeyEnc: 'k', payload: { body: ' Ya llegué ', author: 'Luis Gómez' } }],
+    claim: async () => results.length ? [] : [{ id: 'o1', action: 'comment:11111111-1111-1111-1111-111111111111', qssOrderId: '55', baseUrl: 'https://qss.example.com', apiKeyEnc: 'k', payload: { body: ' Ya llegué ', author: 'Luis Gómez' } }],
     outboxResult: async (id, error) => { results.push({ id, error }) },
     ...over,
   })
@@ -121,7 +121,7 @@ describe('envío de evidencias a QSS', () => {
     client: { listOrders: async () => [], setStatus: async () => {}, postComment: async (_u, key, id, body, photo) => { posted.push({ key, id, body, photo }) } },
     decrypt: (b) => `dec:${b}`,
     pollTargets: async () => [], pollResult: async () => {}, ingest: async () => 'applied',
-    claim: async () => [item(payload)],
+    claim: async () => results.length ? [] : [item(payload)],
     outboxResult: async (id, error) => { results.push({ id, error }) },
     downloadEvidence: async (path) => files[path] ?? null,
   })

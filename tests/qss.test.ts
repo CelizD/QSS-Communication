@@ -136,6 +136,9 @@ describe('eventos de QSS', () => {
   it('el barrido de respaldo no pisa datos con vacíos y se deduplica', async () => {
     expect(await ingest(tA, 'poll:20:open', 'work_order.sync', order('20'))).toBe('applied')
     expect(await ingest(tA, 'poll:20:open', 'work_order.sync', order('20'))).toBe('duplicate')
+    expect(await ingest(tA, 'poll:20:open', 'work_order.sync', order('20', { title: 'Título actualizado', priority: 'low' }))).toBe('applied')
+    expect(await orderRow(tA, '20')).toMatchObject({ title: 'Título actualizado', priority: 'low', state: 'open' })
+    expect(await ingest(tA, 'poll:20:open', 'work_order.sync', order('20'))).toBe('applied')
     await ingest(tA, 'poll:20:open2', 'work_order.sync', { orderId: '20', status: 'in_progress' })
     expect(await orderRow(tA, '20')).toMatchObject({ title: 'Cambiar rodamiento 20', state: 'open' })
     await ingest(tA, 'poll:20:completed', 'work_order.sync', { orderId: '20', status: 'completed' })

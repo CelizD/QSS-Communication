@@ -6,6 +6,7 @@ import { adminClient } from '../_lib/stripe.js'
 
 /** "Sincronizar ahora": barrido de respaldo y envío de pendientes de esa empresa. */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const started = Date.now()
   res.setHeader('Cache-Control', 'no-store')
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST')
@@ -31,7 +32,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const deps = syncDeps(admin, key)
     const poll = await pollConnections(deps, auth.tenantId, 20_000)
-    const out = await processOutbox(deps, 20, auth.tenantId)
+    const out = await processOutbox(deps, 20, auth.tenantId, started + 50_000)
     res.status(200).json({ ok: true, polled: poll.polled, applied: poll.applied, sent: out.sent, failed: poll.failed + out.failed })
   } catch (err) {
     console.error('qss/sync failed', err instanceof Error ? err.message : 'unknown')
