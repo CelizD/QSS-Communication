@@ -11,7 +11,6 @@ import {
   startContractorCheckout,
 } from '../lib/api'
 import { slugify } from '../lib/invitations'
-import { consumeBillingParam } from '../lib/pwa'
 import type { ContractorBillingOverview, ContractorMembership, ExternalMembership } from '../lib/types'
 import { useAsync } from '../lib/useAsync'
 
@@ -29,15 +28,17 @@ export function ContractorBillingPanel({
   contractor,
   memberships,
   onCreated,
+  justPaid = false,
 }: {
   contractor: ContractorMembership | null
   memberships: ExternalMembership[]
   onCreated?: () => void
+  justPaid?: boolean
 }) {
   if (!contractor) {
     return <CreateContractorBox defaultName={memberships[0]?.company.name ?? ''} onCreated={onCreated} />
   }
-  return <ActiveContractorBilling contractor={contractor} memberships={memberships} />
+  return <ActiveContractorBilling contractor={contractor} memberships={memberships} justPaid={justPaid} />
 }
 
 function CreateContractorBox({ defaultName, onCreated }: { defaultName: string; onCreated?: () => void }) {
@@ -95,9 +96,11 @@ function CreateContractorBox({ defaultName, onCreated }: { defaultName: string; 
 function ActiveContractorBilling({
   contractor,
   memberships,
+  justPaid,
 }: {
   contractor: ContractorMembership
   memberships: ExternalMembership[]
+  justPaid: boolean
 }) {
   const cid = contractor.contractor.id
   const overview = useAsync(() => contractorBillingOverview(cid), [cid])
@@ -105,7 +108,7 @@ function ActiveContractorBilling({
   const links = useAsync(() => listContractorLinks(cid), [cid])
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(() => consumeBillingParam() === 'success')
+  const [confirming, setConfirming] = useState(justPaid)
   const b = overview.data
 
   useEffect(() => {

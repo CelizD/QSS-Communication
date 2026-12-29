@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { consumeBillingParam, consumeOpenParam, consumeVerifyParam } from '../lib/pwa'
+import { useEffect, useState, type ReactNode } from 'react'
+import { clearEntryParams, readBillingParam, readOpenParam, readVerifyParam } from '../lib/pwa'
 import { AnnouncementsPanel } from '../components/AnnouncementsPanel'
 import { BillingPanel, PlanBanner } from '../components/BillingPanel'
 import { DocumentsPanel } from '../components/DocumentsPanel'
@@ -51,16 +51,17 @@ const GROUPS: Array<[string, Tab[]]> = [
 const FROM_TARGET: Record<NavTarget, Tab> = { messages: 'mensajes', announcements: 'comunicados', documents: 'documentos', work: 'trabajos' }
 
 /** Panel de la empresa cliente. */
-export function PanelPage({ memberships }: { memberships: TenantMembership[] }) {
+export function PanelPage({ memberships, workspaceLink }: { memberships: TenantMembership[]; workspaceLink?: ReactNode }) {
   const [index, setIndex] = useState(0)
-  const [verifyCode] = useState(() => consumeVerifyParam())
-  const [justPaid] = useState(() => consumeBillingParam() === 'success')
+  const [verifyCode] = useState(readVerifyParam)
+  const [billing] = useState(readBillingParam)
   const [tab, setTab] = useState<Tab>(() => {
-    if (justPaid) return 'plan'
+    if (billing) return 'plan'
     if (verifyCode) return 'seguridad'
-    const t = consumeOpenParam(['messages', 'announcements', 'documents', 'work'] as const)
+    const t = readOpenParam(['messages', 'announcements', 'documents', 'work'] as const)
     return t ? FROM_TARGET[t] : 'externos'
   })
+  useEffect(() => clearEntryParams('billing', 'verify', 'open'), [])
   const current = memberships[Math.min(index, memberships.length - 1)]
   const canManage = current.role === 'admin' || current.role === 'coordinator'
   const companies = useAsync(() => listCompanies(current.tenant.id), [current.tenant.id])
@@ -99,6 +100,7 @@ export function PanelPage({ memberships }: { memberships: TenantMembership[] }) 
       quickNav={quickNav}
       right={<NotificationsBell onNavigate={(t) => setTab(FROM_TARGET[t])} />}
     >
+      {workspaceLink && <p>{workspaceLink}</p>}
       {memberships.length > 1 && (
         <label className="inline">
           Empresa:{' '}
@@ -140,7 +142,7 @@ export function PanelPage({ memberships }: { memberships: TenantMembership[] }) 
       )}
       {tab === 'equipo' && <TeamPanel key={current.tenant.id} tenant={current.tenant} isAdmin={current.role === 'admin'} />}
       {tab === 'qss' && <QssPanel key={current.tenant.id} tenantId={current.tenant.id} isAdmin={current.role === 'admin'} canOffer={canManage} companies={list} />}
-      {tab === 'plan' && <BillingPanel key={current.tenant.id} tenantId={current.tenant.id} justPaid={justPaid} />}
+      {tab === 'plan' && <BillingPanel key={current.tenant.id} tenantId={current.tenant.id} justPaid={billing === 'success'} />}
       </section>
     </Shell>
   )

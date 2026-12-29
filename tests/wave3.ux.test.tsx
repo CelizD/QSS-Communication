@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { csvCell } from '../src/lib/csv'
 import { looksLikeXml, sniffAvatarMime } from '../src/lib/documents'
 import { pdfSafe } from '../src/lib/pdf'
-import { consumeBillingParam } from '../src/lib/pwa'
+import { clearEntryParams, readBillingParam } from '../src/lib/pwa'
 import { useAsync } from '../src/lib/useAsync'
 
 afterEach(() => {
@@ -54,11 +54,12 @@ describe('Ola 3 — correcciones de frontend y UX', () => {
     expect(looksLikeXml(new TextEncoder().encode('<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY x SYSTEM "file:///etc/passwd">]>'))).toBe(false)
   })
 
-  it('H14: consumeBillingParam lee ?billing=success y lo elimina de la URL', () => {
+  it('H14: lee el retorno de pago antes de limpiar la URL', () => {
     window.history.replaceState(null, '', '/?billing=success&foo=1')
-    expect(consumeBillingParam()).toBe('success')
+    expect(readBillingParam()).toBe('success')
+    clearEntryParams('billing')
     expect(window.location.search).toBe('?foo=1')
-    expect(consumeBillingParam()).toBeNull()
+    expect(readBillingParam()).toBeNull()
   })
 
   it('M18: csvCell bloquea fórmulas tras espacios o saltos y pdfSafe convierte € y NaN', () => {

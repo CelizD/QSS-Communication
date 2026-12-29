@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { cacheClear, cacheGet, cacheSet } from '../src/lib/cache'
-import { consumeOpenParam } from '../src/lib/pwa'
+import { cacheClear, cacheGet, cacheSet, cacheSetScope } from '../src/lib/cache'
+import { clearEntryParams, readOpenParam } from '../src/lib/pwa'
 import { urlBase64ToUint8Array } from '../src/lib/push'
 
 describe('copia local', () => {
@@ -18,6 +18,15 @@ describe('copia local', () => {
     expect(cacheGet('b')).toBeNull()
     expect(localStorage.getItem('otra-cosa')).toBe('no se toca')
   })
+  it('conserva la copia de la misma cuenta cuando se recupera la sesión', () => {
+    localStorage.setItem('qsscomm.cache.u1.work.t1', '[{"id":"w1"}]')
+    localStorage.setItem('qsscomm.cache.u2.work.t1', '[]')
+    cacheSetScope('u1')
+    expect(cacheGet('work.t1')).toEqual([{ id: 'w1' }])
+    expect(localStorage.getItem('qsscomm.cache.u2.work.t1')).toBeNull()
+    cacheSetScope(null)
+    expect(localStorage.getItem('qsscomm.cache.u1.work.t1')).toBeNull()
+  })
   it('un valor dañado no rompe nada', () => {
     localStorage.setItem('qsscomm.cache.mal', '{no json')
     expect(cacheGet('mal')).toBeNull()
@@ -28,15 +37,18 @@ describe('destino de un aviso (?open=)', () => {
   afterEach(() => window.history.replaceState(null, '', '/'))
   it('lee un destino permitido y lo quita de la dirección', () => {
     window.history.replaceState(null, '', '/?open=work&x=1')
-    expect(consumeOpenParam(['work', 'messages'] as const)).toBe('work')
+    expect(readOpenParam(['work', 'messages'] as const)).toBe('work')
+    expect(readOpenParam(['work'] as const)).toBe('work')
+    clearEntryParams('open')
     expect(window.location.search).toBe('?x=1')
   })
   it('ignora destinos que no conoce', () => {
     window.history.replaceState(null, '', '/?open=https://evil.com')
-    expect(consumeOpenParam(['work'] as const)).toBeNull()
+    expect(readOpenParam(['work'] as const)).toBeNull()
+    clearEntryParams('open')
     expect(window.location.search).toBe('')
   })
-  it('sin parámetro no hace nada', () => expect(consumeOpenParam(['work'] as const)).toBeNull())
+  it('sin parámetro no hace nada', () => expect(readOpenParam(['work'] as const)).toBeNull())
 })
 
 describe('llave pública VAPID', () => {

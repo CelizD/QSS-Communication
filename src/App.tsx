@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, type ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import { ErrorNote } from './components/Shell'
 import { MFA_REQUIRED_EVENT, getMfaState, loadContext } from './lib/api'
 import { InvitationNotice } from './components/InvitationNotice'
@@ -8,6 +8,7 @@ import { RecoveryPage } from './components/RecoveryPage'
 import { AuthProvider, useAuth } from './lib/auth'
 import { isSupabaseConfigured } from './lib/supabase'
 import { useAsync } from './lib/useAsync'
+import { useWorkQueueSync } from './lib/workActions'
 const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })))
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })))
 import { LoginPage } from './pages/LoginPage'
@@ -58,10 +59,11 @@ function MfaBarrier({ children }: { children: ReactNode }) {
 }
 
 /** Decide a dónde va cada persona según sus membresías. */
-function Home() {
+function Home({ preferExternal = false }: { preferExternal?: boolean }) {
   const { session, loading, recovering } = useAuth()
   const userId = session?.user.id
   const ctx = useAsync(() => (userId ? loadContext(userId) : Promise.resolve(null)), [userId])
+  useWorkQueueSync(recovering ? undefined : userId)
 
   useEffect(() => {
     document.title = 'QSS Communication'
@@ -81,10 +83,17 @@ function Home() {
   }
   const data = ctx.data
   const notice = <InvitationNotice onAccepted={ctx.reload} />
-  if (data && data.tenants.length > 0) return <>{notice}<PanelPage memberships={data.tenants} /></>
-  if (data && (data.externals.length > 0 || (data.contractors?.length ?? 0) > 0)) {
-    return <>{notice}<PortalPage memberships={data.externals} contractors={data.contractors} onReloadContext={ctx.reload} /></>
+  const hasStaff = Boolean(data?.tenants.length)
+  const hasExternal = Boolean(data?.externals.length || data?.contractors?.length)
+  const showExternal = hasExternal && (preferExternal || !hasStaff)
+  const workspaceLink = hasStaff && hasExternal
+    ? <Link className="btn ghost" to={showExternal ? '/' : '/proveedores'}>{showExternal ? 'Ir al panel de empresa' : 'Ir al portal de proveedores'}</Link>
+    : undefined
+
+  if (data && showExternal) {
+    return <>{notice}<PortalPage memberships={data.externals} contractors={data.contractors} onReloadContext={ctx.reload} workspaceLink={workspaceLink} /></>
   }
+  if (data && hasStaff) return <>{notice}<PanelPage memberships={data.tenants} workspaceLink={workspaceLink} /></>
   return <>{notice}<OnboardingPage onDone={ctx.reload} /></>
 }
 
@@ -99,6 +108,7 @@ export function App() {
         <Route path="/terminos" element={<LegalPage kind="terms" />} />
         <Route path="/operador" element={<MfaBarrier><OperatorPage /></MfaBarrier>} />
         <Route path="/" element={<MfaBarrier><Home /></MfaBarrier>} />
+        <Route path="/proveedores" element={<MfaBarrier><Home preferExternal /></MfaBarrier>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>

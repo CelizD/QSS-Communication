@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OperatorPage } from '../src/pages/OperatorPage'
@@ -35,6 +35,13 @@ describe('consola del operador: bajas de cuenta', () => {
   it('sin solicitudes lo dice', async () => {
     setup(true, [])
     expect(await screen.findByText('No hay solicitudes pendientes.')).toBeTruthy()
+  })
+  it('permite reintentar cuando falla la comprobación del acceso', async () => {
+    a.isPlatformOperator.mockRejectedValueOnce(new Error('Sin conexión'))
+    setup(true, [])
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo comprobar tu acceso')
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByRole('heading', { name: 'Consola del operador' })).toBeTruthy()
   })
   it('quien no es operador no consulta las solicitudes', async () => {
     setup(false, [{ id: '1', email: 'ana@x.com', reason: '', requested_at: 'x' }])

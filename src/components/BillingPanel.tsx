@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ErrorNote } from './Shell'
 import { billingOverview, listPlans, openPortal, startCheckout } from '../lib/api'
-import { consumeBillingParam } from '../lib/pwa'
 import type { BillingOverview } from '../lib/types'
 import { useAsync } from '../lib/useAsync'
 
@@ -48,7 +47,7 @@ export function BillingPanel({ tenantId, justPaid }: { tenantId: string; justPai
   const plans = useAsync(listPlans, [])
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(() => Boolean(justPaid || consumeBillingParam() === 'success'))
+  const [confirming, setConfirming] = useState(Boolean(justPaid))
   const b = overview.data
 
   // Tras pagar, Stripe avisa por webhook: se consulta unos segundos hasta que el plan cambie.

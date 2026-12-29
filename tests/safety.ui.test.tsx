@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PortalSafety } from '../src/components/PortalSafety'
 import { SafetyPanel } from '../src/components/SafetyPanel'
 import { WorkPermits } from '../src/components/WorkPermits'
-import { consumeVerifyParam } from '../src/lib/pwa'
+import { clearEntryParams, readVerifyParam } from '../src/lib/pwa'
 
 vi.mock('../src/lib/supabase', () => ({ supabase: null, isSupabaseConfigured: true }))
 vi.mock('qrcode', () => ({ default: { toDataURL: vi.fn(() => Promise.resolve('data:image/png;base64,AAAA')) } }))
@@ -195,13 +195,15 @@ describe('control de acceso', () => {
     fireEvent.click(screen.getByText('Verificar'))
     expect((await screen.findByRole('alert')).textContent).toContain('Demasiados')
   })
-  it('el QR de un enlace se lee una sola vez y solo con formato válido', () => {
+  it('el QR de un enlace se lee con formato válido antes de limpiar la URL', () => {
     window.history.replaceState(null, '', '/?verify=0123456789abcdef&x=1')
-    expect(consumeVerifyParam()).toBe('0123456789ABCDEF')
+    expect(readVerifyParam()).toBe('0123456789ABCDEF')
+    clearEntryParams('verify')
     expect(window.location.search).toBe('?x=1')
-    expect(consumeVerifyParam()).toBeNull()
+    expect(readVerifyParam()).toBeNull()
     window.history.replaceState(null, '', '/?verify=malo')
-    expect(consumeVerifyParam()).toBeNull()
+    expect(readVerifyParam()).toBeNull()
+    clearEntryParams('verify')
     expect(window.location.search).toBe('')
   })
 })

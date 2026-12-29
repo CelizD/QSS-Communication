@@ -103,6 +103,7 @@ export interface CheckoutDeps {
   createCheckout(input: { customer: string; priceId: string; tenantId: string; trialEnd: number | null; successUrl: string; cancelUrl: string }): Promise<string>
   createPortal(customer: string, returnUrl: string): Promise<string>
   appUrl: string | null
+  returnPath?: string
   now?: Date
 }
 
@@ -148,8 +149,8 @@ export async function startCheckout(deps: CheckoutDeps, authHeader: string | und
     priceId: plan.stripe_price_id,
     tenantId: auth.tenantId,
     trialEnd,
-    successUrl: `${deps.appUrl}/?billing=success`,
-    cancelUrl: `${deps.appUrl}/?billing=cancel`,
+    successUrl: `${deps.appUrl}${deps.returnPath ?? '/'}?billing=success`,
+    cancelUrl: `${deps.appUrl}${deps.returnPath ?? '/'}?billing=cancel`,
   })
   return { status: 200, body: { url } }
 }

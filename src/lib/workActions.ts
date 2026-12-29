@@ -70,7 +70,27 @@ export function useOnline(): boolean {
   return online
 }
 
-/** Cola de la persona: se reenvía sola al volver la señal, al abrir la app y cada minuto mientras haya pendientes. */
+/** Reenvía las acciones desde cualquier sección de la app con sesión verificada. */
+export function useWorkQueueSync(userId: string | undefined) {
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    const sync = () => {
+      if (navigator.onLine) void getQueue().flush(userId, () => active).catch(() => undefined)
+    }
+    const initial = setTimeout(sync, 0)
+    const timer = setInterval(sync, 60_000)
+    window.addEventListener('online', sync)
+    return () => {
+      active = false
+      clearTimeout(initial)
+      clearInterval(timer)
+      window.removeEventListener('online', sync)
+    }
+  }, [userId])
+}
+
+/** Estado y controles de la cola en la vista de trabajos. */
 export function useWorkQueue(userId: string | undefined) {
   const [items, setItems] = useState<QueueItem[]>([])
   const online = useOnline()
@@ -89,21 +109,11 @@ export function useWorkQueue(userId: string | undefined) {
     reload()
     return getQueue().subscribe(reload)
   }, [reload])
-  useEffect(() => {
-    if (online) flush()
-  }, [online, flush])
-  const hasPending = items.some((i) => i.state === 'pending')
-  useEffect(() => {
-    if (!hasPending) return
-    const t = setInterval(flush, 60_000)
-    return () => clearInterval(t)
-  }, [hasPending, flush])
-
   return {
     items,
     online,
     flush,
-    retry: (id: string) => getQueue().retry(id).then(flush),
-    discard: (id: string) => getQueue().discard(id),
+    retry: (id: string) => userId ? getQueue().retry(id, userId).then(flush) : Promise.resolve(),
+    discard: (id: string) => userId ? getQueue().discard(id, userId) : Promise.resolve(),
   }
 }

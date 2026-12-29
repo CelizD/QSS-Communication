@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { exportMyData } from '../lib/api'
 import { initialOf } from '../lib/initial'
 import { ProfilePanel } from './ProfilePanel'
@@ -39,6 +39,9 @@ export function Shell({
   const [exportError, setExportError] = useState<string | null>(null)
   const [profileOpen, setProfileOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawerTrigger = useRef<HTMLButtonElement | null>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const backgroundState = drawerOpen ? { inert: '' } : {}
   const welcome = useGuide(session?.user.id, guide)
   const wide = useWide()
   const sidebar = wide && Boolean(nav)
@@ -53,6 +56,7 @@ export function Shell({
   useEffect(() => {
     if (!drawerOpen) return
     const prev = document.body.style.overflow
+    closeButton.current?.focus()
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setDrawerOpen(false)
@@ -61,8 +65,14 @@ export function Shell({
     return () => {
       document.body.style.overflow = prev
       document.removeEventListener('keydown', onKey)
+      drawerTrigger.current?.focus()
     }
   }, [drawerOpen])
+
+  const openDrawer = (trigger: HTMLButtonElement) => {
+    drawerTrigger.current = trigger
+    setDrawerOpen(true)
+  }
 
   async function download() {
     setExportError(null)
@@ -117,7 +127,7 @@ export function Shell({
   )
 
   const main = (
-    <main className="content">
+    <main className="content" {...backgroundState}>
       <ErrorNote message={exportError} />
       {profileOpen ? <ProfilePanel onClose={() => setProfileOpen(false)} /> : null}
       {guide && session && <WelcomeGuide userId={session.user.id} kind={guide} open={welcome.open} onClose={welcome.close} />}
@@ -178,15 +188,15 @@ export function Shell({
 
   return (
     <div className="shell mobile-shell">
-      <header className="topbar mobile-topbar">
+      <header className="topbar mobile-topbar" {...backgroundState}>
         <div className="topbar-left">
           <button
             type="button"
             className="icon-btn menu-btn"
-            aria-label={drawerOpen ? 'Cerrar menú' : 'Abrir menú'}
+            aria-label="Abrir menú"
             aria-expanded={drawerOpen}
             aria-controls="app-drawer"
-            onClick={() => setDrawerOpen((v) => !v)}
+            onClick={(e) => openDrawer(e.currentTarget)}
           >
             <MenuIcon size={22} />
           </button>
@@ -203,6 +213,10 @@ export function Shell({
       />
       <aside
         id="app-drawer"
+        role="dialog"
+        aria-modal={drawerOpen || undefined}
+        aria-hidden={!drawerOpen}
+        {...(!drawerOpen ? { inert: '' } : {})}
         className={`sidebar drawer${drawerOpen ? ' is-open' : ''}`}
         aria-label="Menú de navegación"
       >
@@ -210,6 +224,7 @@ export function Shell({
           <BrandLogo height={36} />
           <button
             type="button"
+            ref={closeButton}
             className="icon-btn"
             aria-label="Cerrar menú"
             onClick={() => setDrawerOpen(false)}
@@ -225,7 +240,7 @@ export function Shell({
           <div
             className="sb-nav"
             onClick={(e) => {
-              if ((e.target as HTMLElement).closest('button')) setDrawerOpen(false)
+              if ((e.target as Element).closest('button')) setDrawerOpen(false)
             }}
           >
             {nav}
@@ -237,7 +252,7 @@ export function Shell({
       </aside>
       {main}
       {quickNav && quickNav.length > 0 ? (
-        <nav className="bottom-bar" aria-label="Accesos rápidos">
+        <nav className="bottom-bar" aria-label="Accesos rápidos" {...backgroundState}>
           {quickNav.slice(0, 4).map((q) => (
             <button
               key={q.key}
@@ -250,7 +265,7 @@ export function Shell({
               <span>{q.label}</span>
             </button>
           ))}
-          <button type="button" aria-haspopup="dialog" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+          <button type="button" aria-haspopup="dialog" aria-expanded={drawerOpen} onClick={(e) => openDrawer(e.currentTarget)}>
             <MenuIcon size={22} />
             <span>Más</span>
           </button>
