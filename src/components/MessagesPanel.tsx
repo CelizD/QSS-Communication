@@ -163,7 +163,18 @@ function ThreadView(props: {
 }) {
   const { session } = useAuth()
   const me = session?.user.id
-  const msgs = useAsync(() => listMessages(props.thread.id), [props.thread.id])
+  const [pages, setPages] = useState(1)
+  const msgs = useAsync(async () => {
+    const history = await listMessages(props.thread.id)
+    let more = history.length === 100
+    for (let page = 1; page < pages && more; page++) {
+      const older = await listMessages(props.thread.id, history[0])
+      history.unshift(...older)
+      more = older.length === 100
+    }
+    return { history, more }
+  }, [props.thread.id, pages])
+  const latest = msgs.data?.history.at(-1)?.id
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -171,14 +182,15 @@ function ThreadView(props: {
 
   // Al abrir se marca como leída; se refresca cada 30 s mientras está abierta.
   useEffect(() => {
-    void markThreadRead(props.thread.id).then(props.onChanged).catch(() => undefined)
     const t = setInterval(msgs.reload, 30_000)
     return () => clearInterval(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.thread.id])
+  }, [props.thread.id, msgs.reload])
   useEffect(() => {
+    if (!latest) return
+    void markThreadRead(props.thread.id).then(props.onChanged).catch(() => undefined)
     endRef.current?.scrollIntoView?.({ block: 'end' })
-  }, [msgs.data?.length])
+  }, [latest])
 
   async function send(e: FormEvent) {
     e.preventDefault()
@@ -214,7 +226,8 @@ function ThreadView(props: {
       </p>
       <ErrorNote message={msgs.error} />
       <div className="chat">
-        {(msgs.data ?? []).map((m, i, all) => {
+        {msgs.data?.more && <button className="btn ghost" disabled={msgs.loading} onClick={() => setPages(p => p + 1)}>Cargar mensajes anteriores</button>}
+        {(msgs.data?.history ?? []).map((m, i, all) => {
           const day = new Date(m.created_at).toLocaleDateString('es-MX', { dateStyle: 'long' })
           const prev = i > 0 ? new Date(all[i - 1].created_at).toLocaleDateString('es-MX', { dateStyle: 'long' }) : null
           return (

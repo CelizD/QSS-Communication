@@ -243,6 +243,17 @@ describe('envío de push', () => {
     expect((await q(`SELECT push_state FROM public.notifications WHERE id = $1`, [c.notification_id]))[0].push_state).toBe('skipped')
   })
 
+  it('reintenta solo dispositivos pendientes y limita los intentos', async () => {
+    await newWork()
+    const [row] = await svc('SELECT * FROM public.push_claim(10)')
+    for (let i = 1; i <= 5; i++) {
+      await svc('SELECT public.push_finish($1,$2,true)', [row.notification_id, i === 1 ? [row.sub_id] : []])
+      const next = await svc('SELECT * FROM public.push_claim(10)')
+      if (i < 5) expect(next[0].sub_id).toBeNull()
+      else expect(next).toHaveLength(0)
+    }
+  })
+
   it('una suscripción caducada se elimina', async () => {
     await svc(`SELECT public.push_drop($1)`, [sub])
     await asUser(u.tecnico)

@@ -420,15 +420,18 @@ export async function threadUnreadCounts(): Promise<Map<string, number>> {
   return new Map(((data ?? []) as Array<{ thread_id: string; unread: number }>).map((r) => [r.thread_id, r.unread]))
 }
 
-export async function listMessages(threadId: string): Promise<ChatMessage[]> {
-  const { data, error } = await db()
+export async function listMessages(threadId: string, before?: ChatMessage): Promise<ChatMessage[]> {
+  let query = db()
     .from('messages')
     .select('id, sender_id, sender_name, sender_side, body, created_at')
     .eq('thread_id', threadId)
-    .order('created_at')
-    .limit(500)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(100)
+  if (before) query = query.or(`created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`)
+  const { data, error } = await query
   fail(error)
-  return data as ChatMessage[]
+  return (data as ChatMessage[]).reverse()
 }
 
 export async function createThread(companyId: string, subject: string, audience: 'leads' | 'all', body: string): Promise<string> {

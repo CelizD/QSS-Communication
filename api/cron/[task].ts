@@ -1,3 +1,4 @@
+import scanAttachments from '../_lib/tasks/scan-attachments.js'
 import type { VercelRequest, VercelResponse } from '../_lib/http-types.js'
 import documentAlerts from '../_lib/tasks/document-alerts.js'
 import qssSync from '../_lib/tasks/qss-sync.js'
@@ -14,6 +15,7 @@ export const TASKS: Record<string, Task> = {
   'qss-sync': qssSync,
   'send-push': sendPush,
   retention,
+  'scan-attachments': scanAttachments,
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

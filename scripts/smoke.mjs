@@ -38,7 +38,7 @@ console.log('     configuración:', JSON.stringify(hj.config))
 check('Supabase configurado en el servidor', hj.config?.supabaseUrl === true && hj.config?.serviceRole === true)
 check('Stripe configurado', hj.config?.stripe === true)
 
-for (const path of ['/api/cron/document-alerts', '/api/cron/send-notifications', '/api/cron/qss-sync', '/api/cron/send-push', '/api/cron/retention']) {
+for (const path of ['/api/cron/document-alerts', '/api/cron/send-notifications', '/api/cron/qss-sync', '/api/cron/send-push', '/api/cron/retention', '/api/cron/scan-attachments']) {
   const r = await get(path)
   check(`${path} rechaza sin secreto`, r.status === 401, String(r.status))
   if (runCrons && cron) {

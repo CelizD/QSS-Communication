@@ -1,10 +1,10 @@
-# Cierre de producción (F16.08 / F16.09)
+# Cierre de producción (F18)
 
-Lo que el código ya verifica solo (1000 pruebas, `npm audit` en 0, barrido entre empresas, auditoría de RLS, pruebas de /api) **no sustituye** las pruebas con servicios reales de abajo. Estas no se pudieron ejecutar desde el entorno de desarrollo (sin acceso a Supabase, Stripe, Resend ni QSS reales).
+Las pruebas locales y el inventario de base de datos se complementan con pruebas reales de entrega, restauración y facturación.
 
 ## 1. Base de datos (Supabase)
-- [ ] Ejecutar todas las migraciones en orden (1 a 28, o `supabase/setup_completo.sql` en un proyecto nuevo) y `notify pgrst, 'reload schema';`.
-- [ ] `supabase/verificar.sql`: 52 tablas, 4 buckets privados, solo las 6 funciones anónimas esperadas, y la comprobación 6 (pre-request `enforce_mfa`) devuelve 1 fila.
+- [ ] Ejecutar todas las migraciones en orden (1 a 37, o `supabase/setup_completo.sql` en un proyecto nuevo) y `notify pgrst, 'reload schema';`.
+- [ ] `supabase/verificar.sql`: 56 tablas, 4 buckets privados, solo las 6 funciones anónimas esperadas, y la comprobación 6 (pre-request `enforce_mfa`) devuelve 1 fila.
 - [ ] Auth: activar TOTP (MFA); Site URL y Redirect URLs = dominio real (necesario para recuperar contraseña); plantilla de correo de recuperación; política de contraseña ≥ 10; activar protección contra contraseñas filtradas si el plan lo permite.
 - [ ] Backups automáticos activos (probar una restauración).
 
@@ -16,7 +16,7 @@ Lo que el código ya verifica solo (1000 pruebas, `npm audit` en 0, barrido entr
 - [ ] Unir en QSS la rama `claude/communication-support-bridge` y ejecutar su migración `1731700000042_communication_support_bridge.sql`.
 - [ ] En QSS (backend) y en Communication (Vercel) la **misma** variable `COMMUNICATION_BRIDGE_SECRET`: mínimo 32 caracteres aleatorios, solo en esos formularios, nunca en el chat.
 - [ ] En Communication: `QSS_SUPPORT_URL` = dirección https de la API de QSS (sin barra final).
-- [ ] Ejecutar las migraciones 23 a 28 de Communication.
+- [ ] Ejecutar las migraciones 23 a 37 de Communication.
 - [ ] Prueba: pedir soporte desde Communication → aparece en la bandeja de QSS Staff con origen «communication»; responder desde Staff → la respuesta aparece en la pestaña «Soporte».
 
 ## 3. Pruebas manuales con servicios reales
@@ -43,3 +43,16 @@ Lo que el código ya verifica solo (1000 pruebas, `npm audit` en 0, barrido entr
 - Sin antivirus en archivos: solo tipo, tamaño y extensión validados.
 - Nombre del producto sin cambiar («QSS Communication»); decisión del dueño.
 - Limitación de frecuencia depende de la base de datos; si falla, deja pasar y registra.
+
+## Control de despliegue F18
+
+1. Para una base existente aplica únicamente las migraciones pendientes. La 37 añade reserva y cursor por conexión, índice del historial y reintentos push por dispositivo. Para regenerar el instalador y el inventario ejecuta `node scripts/build-setup.mjs` y `node scripts/build-verifier.mjs`. En el verificador, la consulta 7 debe quedar vacía y la 8 debe devolver verdadero y tres ceros. Se compara estructura y permisos, no el historial de la CLI si la instalación se hizo por SQL Editor.
+2. En GitHub usa `main` como rama predeterminada y de producción en Vercel. Protege `main` contra borrado y force push y exige el control `verify`. Configura los secretos de Actions `APP_URL` (origen HTTPS de la aplicación) y `CRON_SECRET` (el valor de Vercel, mínimo 16 caracteres). El cron programado usa el workflow de la rama predeterminada.
+3. Ejecuta `node scripts/check-cron.mjs` y tras desplegar `node scripts/smoke.mjs https://qssc.vorantheus.com`. Comprueba `GET /api/health?deep=1` con el bearer del cron. Verifica conexión con Supabase y configuración local de las integraciones. Confirma por separado la recepción de correo y push, y ejecuta Tareas frecuentes manualmente desde Actions.
+4. QSS debe devolver un arreglo completo o páginas con `items` o `data`, y `nextCursor` o `next_cursor`. Se pasa el cursor opaco como parámetro `cursor`. Una página confirmada queda guardada aunque se agote el presupuesto. Tras una interrupción la reserva vence en un minuto. Al terminar se inicia una reconciliación completa en el próximo ciclo. El PUT de proveedores representa una foto completa. Valida con QSS su capacidad para aceptar más de 500 y el soporte de `Idempotency-Key` en comentarios. Sin soporte remoto no hay garantía de entrega única ante pérdida de respuesta.
+
+### Cuarentena del bucket attachments
+
+Usa un motor privado autorizado para procesar los documentos. Configura `SCANNER_URL` HTTPS y `SCANNER_TOKEN` en el servidor. El servicio recibe POST binario hasta 10 MiB con bearer y responde en menos de 12 segundos con JSON `{"clean":true}` o `{"clean":false}`. No registres el contenido. Comprueba ambos veredictos en staging antes de ejecutar una vez `supabase/attachments_quarantine.sql` con permisos de propietario. Se mantiene separado de la instalación general para evitar bloquear archivos antes de contar con el motor.
+
+La política restringe las lecturas de objetos existentes y nuevos hasta su aprobación. No concedas UPDATE ni sobrescritura de objetos a usuarios. Revoca enlaces previos o espera su caducidad. El cron `scan-attachments` evalúa hasta 25 por ejecución. Ante errores mantiene la cuarentena y falla. Revisa `qssc_scan.results` como administrador para investigar bloqueos. No habilita análisis de avatares, documentos ni evidencias de campo.

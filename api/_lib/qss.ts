@@ -119,10 +119,15 @@ export function validateBaseUrl(input: unknown): { ok: true; origin: string } | 
 
 export type Resolver = (hostname: string) => Promise<string[]>
 
-export async function assertPublicHost(hostname: string, resolve: Resolver): Promise<void> {
+async function publicAddress(hostname: string, resolve: Resolver): Promise<string> {
   const h = hostname.replace(/^\[|\]$/g, '')
   const addrs = net.isIP(h) ? [h] : await resolve(h)
   if (addrs.length === 0 || addrs.some(isBlockedIp)) throw new Error('La dirección de QSS no es pública.')
+  return addrs[0]
+}
+
+export async function assertPublicHost(hostname: string, resolve: Resolver): Promise<void> {
+  await publicAddress(hostname, resolve)
 }
 
 // ---------------------------------------------------------------------------
@@ -148,7 +153,7 @@ export interface QssResponseLike {
 }
 
 export interface QssClientDeps {
-  fetch: (url: string, init: { method: string; headers: Record<string, string>; body?: string; redirect: 'error'; signal: AbortSignal }) => Promise<QssResponseLike>
+  fetch: (url: string, init: { method: string; headers: Record<string, string>; body?: string; redirect: 'error'; signal: AbortSignal }, address: string) => Promise<QssResponseLike>
   resolve: Resolver
   timeoutMs?: number
 }
@@ -183,7 +188,7 @@ async function readBoundedText(res: QssResponseLike, maxBytes: number): Promise<
   return text
 }
 
-export function normalizeOrders(payload: unknown, limit = 500): QssOrderRecord[] {
+export function normalizeOrders(payload: unknown, limit = Infinity): QssOrderRecord[] {
   const arr = Array.isArray(payload) ? payload : Array.isArray((payload as any)?.items) ? (payload as any).items : Array.isArray((payload as any)?.data) ? (payload as any).data : []
   const out: QssOrderRecord[] = []
   for (const o of arr as Array<Record<string, unknown>>) {
@@ -202,20 +207,20 @@ export function normalizeOrders(payload: unknown, limit = 500): QssOrderRecord[]
 export class QssClient {
   constructor(private deps: QssClientDeps) {}
 
-  private async call(baseUrl: string, apiKey: string, method: string, path: string, body?: unknown): Promise<unknown> {
+  private async call(baseUrl: string, apiKey: string, method: string, path: string, body?: unknown, key?: string): Promise<unknown> {
     const v = validateBaseUrl(baseUrl)
     if (!v.ok) throw new Error(v.error)
-    await assertPublicHost(new URL(v.origin).hostname, this.deps.resolve)
+    const address = await publicAddress(new URL(v.origin).hostname, this.deps.resolve)
     const ctl = new AbortController()
     const timer = setTimeout(() => ctl.abort(), this.deps.timeoutMs ?? 10_000)
     try {
       const res = await this.deps.fetch(`${v.origin}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'QSS-Communication/1.0', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { ...(key ? { 'Idempotency-Key': key } : {}), Authorization: `Bearer ${apiKey}`, Accept: 'application/json', 'User-Agent': 'QSS-Communication/1.0', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
         redirect: 'error',
         signal: ctl.signal,
-      })
+      }, address)
       if (res.status === 401 || res.status === 403) throw new Error(`QSS rechazó la clave (HTTP ${res.status}). Revisa que sea válida y tenga el permiso necesario.`)
       if (!res.ok) throw new Error(`QSS respondió HTTP ${res.status}.`)
       const text = await readBoundedText(res, MAX_BODY)
@@ -230,7 +235,28 @@ export class QssClient {
   }
 
   async listOrders(baseUrl: string, apiKey: string): Promise<QssOrderRecord[]> {
-    return normalizeOrders(await this.call(baseUrl, apiKey, 'GET', '/api/work-orders'))
+    const orders = new Map<string, QssOrderRecord>()
+    const seen = new Set<string>()
+    let cursor = ''
+    do {
+      if (seen.has(cursor) || seen.size >= 100) throw new Error('Paginación QSS inválida o excesiva')
+      seen.add(cursor)
+      const page = await this.orderPage(baseUrl, apiKey, cursor)
+      for (const order of page.orders) orders.set(order.orderId, order)
+      cursor = page.next
+    } while (cursor)
+    return [...orders.values()]
+  }
+
+  async orderPage(baseUrl: string, apiKey: string, cursor: string) {
+    const query = cursor ? '?cursor=' + encodeURIComponent(cursor) : ''
+    const data = await this.call(baseUrl, apiKey, 'GET', '/api/work-orders' + query) as {
+      items?: unknown[], data?: unknown[], nextCursor?: string, next_cursor?: string, hasMore?: boolean
+    }
+    if (!Array.isArray(data) && !Array.isArray(data?.items) && !Array.isArray(data?.data)) throw new Error('Página QSS inválida')
+    const next = data.nextCursor ?? data.next_cursor ?? ''
+    if (typeof next !== 'string' || next.length > 2048 || (next && next === cursor) || (!next && data.hasMore)) throw new Error('Cursor QSS inválido')
+    return { orders: normalizeOrders(data), next }
   }
 
   async setStatus(baseUrl: string, apiKey: string, orderId: string, status: 'in_progress' | 'completed'): Promise<void> {
@@ -238,8 +264,8 @@ export class QssClient {
   }
 
   /** Publica un comentario en una orden de QSS (queda a nombre de la API Key, con el autor en el texto). */
-  async postComment(baseUrl: string, apiKey: string, orderId: string, body: string, photoDataUrl?: string): Promise<void> {
-    await this.call(baseUrl, apiKey, 'POST', '/api/comments', { entityType: 'work_order', entityId: orderId, body, ...(photoDataUrl ? { photoDataUrl } : {}) })
+  async postComment(baseUrl: string, apiKey: string, orderId: string, body: string, photoDataUrl?: string, key?: string): Promise<void> {
+    await this.call(baseUrl, apiKey, 'POST', '/api/comments', { entityType: 'work_order', entityId: orderId, body, ...(photoDataUrl ? { photoDataUrl } : {}) }, key)
   }
 
   /** Envía a QSS la foto de proveedores para su directorio. */
@@ -325,6 +351,7 @@ const PHOTO_MIMES = new Set(['image/jpeg', 'image/png'])
 export interface SyncDeps {
   client: Pick<QssClient, 'listOrders' | 'setStatus'> & Partial<Pick<QssClient, 'updateExternalOffer' | 'syncProviders' | 'postComment'>>
   /** Foto de proveedores de la empresa (opcional: sin ella no se sincroniza el directorio). */
+  pollPages?(target: { tenantId: string; baseUrl: string; apiKeyEnc: string }, deadline: number): Promise<{ applied: number; complete: boolean }>
   providerSnapshot?(tenantId: string): Promise<unknown[]>
   /** Descarga una evidencia del almacén (null si ya no existe). */
   downloadEvidence?(path: string): Promise<Uint8Array | null>
@@ -344,10 +371,16 @@ export async function pollConnections(deps: SyncDeps, tenantId?: string, budgetM
   for (const t of await deps.pollTargets(tenantId)) {
     if ((deps.now ?? Date.now)() - start >= budgetMs) break
     try {
-      const orders = await deps.client.listOrders(t.baseUrl, deps.decrypt(t.apiKeyEnc))
-      for (const o of orders) {
-        const out = await deps.ingest(t.tenantId, `poll:${o.orderId}`, 'work_order.sync', { ...o })
-        if (out === 'applied') applied += 1
+      if (deps.pollPages) {
+        const page = await deps.pollPages(t, start + budgetMs)
+        applied += page.applied
+        if (!page.complete) continue
+      } else {
+        const orders = await deps.client.listOrders(t.baseUrl, deps.decrypt(t.apiKeyEnc))
+        for (const o of orders) {
+          const out = await deps.ingest(t.tenantId, `poll:${o.orderId}`, 'work_order.sync', { ...o })
+          if (out === 'applied') applied += 1
+        }
       }
       await deps.pollResult(t.tenantId, null)
       polled += 1
@@ -376,7 +409,7 @@ export async function processOutbox(deps: SyncDeps, limit = 20, tenantId?: strin
         if (!deps.client.postComment) throw new Error('Cliente de QSS sin soporte de comentarios.')
         const text = typeof item.payload?.body === 'string' ? item.payload.body.trim() : ''
         const author = typeof item.payload?.author === 'string' && item.payload.author.trim() ? item.payload.author.trim() : 'Usuario'
-        if (text) await deps.client.postComment(item.baseUrl, apiKey, item.qssOrderId, `[QSS Communication · ${author.slice(0, 80)}] ${text}`.slice(0, 2000))
+        if (text) await deps.client.postComment(item.baseUrl, apiKey, item.qssOrderId, `[QSS Communication · ${author.slice(0, 80)}] ${text}`.slice(0, 2000), undefined, item.id)
       } else if (isEvidenceAction(item.action)) {
         if (!deps.client.postComment) throw new Error('Cliente de QSS sin soporte de comentarios.')
         const str = (v: unknown, n: number) => (typeof v === 'string' ? v.trim().slice(0, n) : '')
@@ -394,7 +427,7 @@ export async function processOutbox(deps: SyncDeps, limit = 20, tenantId?: strin
           if (bytes.byteLength <= MAX_EVIDENCE_PHOTO_BYTES) photo = `data:${mime};base64,${Buffer.from(bytes).toString('base64')}`
         }
         const text = photo ? head : `${head} (${name}; ${mime === 'application/pdf' ? 'PDF' : 'archivo'} de ${(size / 1_048_576).toFixed(1)} MB). El archivo está en QSS Communication.`
-        await deps.client.postComment(item.baseUrl, apiKey, item.qssOrderId, text.slice(0, 2000), photo)
+        await deps.client.postComment(item.baseUrl, apiKey, item.qssOrderId, text.slice(0, 2000), photo, item.id)
       } else if (item.action === 'start' || item.action === 'complete') {
         await deps.client.setStatus(item.baseUrl, apiKey, item.qssOrderId, item.action === 'start' ? 'in_progress' : 'completed')
       } else if (deps.client.updateExternalOffer) {
@@ -432,7 +465,7 @@ export async function syncProviders(deps: SyncDeps, tenantId?: string, budgetMs 
     if ((deps.now ?? Date.now)() - start >= budgetMs) break
     try {
       const providers = await deps.providerSnapshot(t.tenantId)
-      await deps.client.syncProviders(t.baseUrl, deps.decrypt(t.apiKeyEnc), providers.slice(0, 500))
+      await deps.client.syncProviders(t.baseUrl, deps.decrypt(t.apiKeyEnc), providers)
       synced += 1
     } catch {
       failed += 1

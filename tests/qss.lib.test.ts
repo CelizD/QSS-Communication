@@ -111,7 +111,7 @@ describe('cliente de QSS', () => {
   it('limita lo que acepta de QSS', () => {
     const many = Array.from({ length: 700 }, (_, i) => ({ id: `wo-${i}`, title: 'x'.repeat(1000) }))
     const r = normalizeOrders(many)
-    expect(r).toHaveLength(500)
+    expect(r).toHaveLength(700)
     expect(r[0].title.length).toBe(200)
     expect(normalizeOrders({ data: [{ id: 5 }] })[0].orderId).toBe('5')
     expect(normalizeOrders('basura')).toEqual([])
@@ -229,4 +229,22 @@ describe('sincronización', () => {
     expect(log.status).toEqual(['wo-1:in_progress', 'wo-2:completed'])
     expect(log.outbox).toEqual([['o1', null], ['o2', null], ['o3', 'HTTP 500']])
   })
+})
+
+it('recorre cursores opacos, usa la IP verificada y conserva una sola versión por OT', async () => {
+  const urls: string[] = []
+  const client = new QssClient({
+    resolve: async () => ['8.8.8.8'],
+    fetch: async (url, _, address) => {
+      expect(address).toBe('8.8.8.8')
+      urls.push(url)
+      const page = urls.length === 1 ? { items: [{ id: '1' }], nextCursor: 'a+b&' } :
+        { data: [{ id: '1', title: 'actual' }, { id: '2' }] }
+      return { ok: true, status: 200, text: async () => JSON.stringify(page) }
+    },
+  })
+  const rows = await client.listOrders('https://qss.example.com', 'key')
+  expect(urls[1]).toContain('?cursor=a%2Bb%26')
+  expect(rows).toHaveLength(2)
+  expect(rows[0].title).toBe('actual')
 })

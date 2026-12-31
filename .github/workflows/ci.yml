@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main, 'claude/**', 'codex/**']
   pull_request:
 permissions:
   contents: read
@@ -14,7 +14,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: python3 marketing/check.py
       - run: npm ci
       - run: npm run typecheck
+      - run: node scripts/check-cron.mjs
+      - run: node scripts/build-verifier.mjs && git diff --exit-code supabase/verificar.sql
       - run: npm test
       - run: npm run build

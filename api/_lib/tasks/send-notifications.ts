@@ -29,7 +29,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const result = await sendDigests({
       appUrl,
       async fetchPending() {
-        const { data, error } = await admin.rpc('email_notifications_claim', { p_limit: 500 })
+        const { data, error } = await admin.rpc('email_notifications_claim', { p_limit: 100 })
         if (error) throw new Error(error.message)
         return (data ?? []) as PendingRow[]
       },
@@ -62,11 +62,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       },
       async markFailed(rows) {
-        for (const r of rows) {
+        for (const attempts of new Set(rows.map(r => r.attempts))) {
+          const group = rows.filter(r => r.attempts === attempts)
+          const r = group[0]
           const { error } = await admin
             .from('notifications')
             .update({ email_attempts: r.attempts, email_state: r.final ? 'failed' : 'pending', email_claimed_at: null })
-            .eq('id', r.id)
+            .in('id', group.map(row => row.id))
           if (error) throw new Error(error.message)
         }
       },
