@@ -324,6 +324,19 @@ describe('escritura de vuelta a QSS', () => {
     expect(c.last_poll_at).not.toBeNull()
   })
 
+  it('solo una reserva aplica cada página y el cursor sobrevive al vencimiento', async () => {
+    const begin = async () => (await svc("SELECT public.qss_begin_poll($1,'v1:aaa:bbb:ccc','https://qss.example.com') AS state", [tA]))[0].state
+    const state = await begin()
+    expect(state.cursor).toBe('')
+    expect(await begin()).toBeNull()
+    const apply = () => svc("SELECT public.qss_apply_page($1,$2,'','next',$3) AS n", [tA, state.token, JSON.stringify([order('page')])])
+    expect((await apply())[0].n).toBe(1)
+    await expect(apply()).rejects.toThrow(/Reserva/)
+    await asSuperuser()
+    await q("UPDATE public.qss_connections SET poll_until=now()-interval '1 second' WHERE tenant_id=$1", [tA])
+    expect((await begin()).cursor).toBe('next')
+  })
+
   it('desconectar borra la conexión y lo pendiente, y deja bitácora', async () => {
     await svc(`SELECT public.qss_connection_remove($1, $2)`, [tA, u.ana])
     await asUser(u.ana)

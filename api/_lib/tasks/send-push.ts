@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '../http-types.js'
-import webpush from 'web-push'
+import * as webpush from 'web-push'
 import { isAuthorizedCron } from '../cron.js'
 import { processPush, type PushRow } from '../push.js'
 import { adminClient } from '../stripe.js'
@@ -32,12 +32,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       async send(sub, payload) {
         await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { TTL: 3600, urgency: 'high', timeout: 8000 })
       },
-      async result(id, n) {
-        const { error } = await admin.rpc('push_result', { p_notification: id, p_delivered: n })
+      async result(id, _n, done, retry) {
+        const { error } = await admin.rpc('push_finish', { p_id: id, p_done: done, p_retry: retry })
         if (error) throw new Error('push_result')
       },
       async drop(id) {
-        await admin.rpc('push_drop', { p_sub: id })
+        const { error } = await admin.rpc('push_drop', { p_sub: id })
+        if (error) throw new Error('push_drop')
       },
     })
     res.status(200).json({ ok: true, ...out })

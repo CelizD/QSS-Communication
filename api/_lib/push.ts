@@ -26,21 +26,27 @@ export function buildPayload(row: Pick<PushRow, 'title' | 'target' | 'notificati
 export interface PushDeps {
   claim(limit: number): Promise<PushRow[]>
   send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string): Promise<void>
-  result(notificationId: string, delivered: number): Promise<void>
+  result(notificationId: string, delivered: number, done: string[], retry: boolean): Promise<void>
   drop(subId: string): Promise<void>
 }
 
 export async function processPush(deps: PushDeps, limit = 50): Promise<{ notifications: number; delivered: number; dropped: number; failed: number }> {
+  const deadline = Date.now() + 45000
   const byNotification = new Map<string, PushRow[]>()
   for (const r of await deps.claim(limit)) byNotification.set(r.notification_id, [...(byNotification.get(r.notification_id) ?? []), r])
   let delivered = 0, dropped = 0, failed = 0
   for (const [id, rows] of byNotification) {
+    if (Date.now() >= deadline) break
+    const done: string[] = []
+    let retry = false
     const payload = buildPayload(rows[0])
     let ok = 0
     for (const r of rows) {
       if (!r.sub_id || !r.endpoint || !r.p256dh || !r.auth || !isAllowedPushEndpoint(r.endpoint)) continue
+      if (Date.now() >= deadline) { retry = true; break }
       try {
         await deps.send({ endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth }, payload)
+        done.push(r.sub_id)
         ok += 1
       } catch (e) {
         const status = (e as { statusCode?: number }).statusCode
@@ -48,10 +54,13 @@ export async function processPush(deps: PushDeps, limit = 50): Promise<{ notific
         if (status === 404 || status === 410) {
           await deps.drop(r.sub_id)
           dropped += 1
-        } else failed += 1
+        } else {
+          failed += 1
+          if (!status || status === 408 || status === 429 || status >= 500) retry = true
+        }
       }
     }
-    await deps.result(id, ok)
+    await deps.result(id, ok, done, retry)
     delivered += ok
   }
   return { notifications: byNotification.size, delivered, dropped, failed }

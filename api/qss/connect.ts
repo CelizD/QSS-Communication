@@ -56,7 +56,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     // Prueba real antes de guardar: la clave debe poder leer las OT.
     try {
-      await qssClient().listOrders(url.origin, apiKey)
+      await qssClient().orderPage(url.origin, apiKey, '')
     } catch (e) {
       res.status(400).json({ error: e instanceof Error ? e.message : 'No se pudo conectar con QSS.' })
       return

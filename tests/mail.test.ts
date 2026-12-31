@@ -170,3 +170,15 @@ describe('resumen de notificaciones por correo', () => {
     expect(calls.failed[0][0]).toEqual({ id: '1', attempts: 1, final: false })
   })
 })
+
+it('al agotar el presupuesto no envía ni penaliza los grupos pendientes', async () => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(0)
+  try {
+    const { deps, calls } = digestDeps([row('1', 'u1'), row('2', 'u2')], {
+      async send() { clock.mockReturnValue(43000) },
+    })
+    expect(await sendDigests(deps)).toEqual({ sent: 1, failed: 0, skipped: 0 })
+    expect(calls.sent).toEqual([['1']])
+    expect(calls.failed).toEqual([])
+  } finally { clock.mockRestore() }
+})

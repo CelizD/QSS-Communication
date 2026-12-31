@@ -1,3 +1,6 @@
+import { request } from 'node:https'
+import { isIP } from 'node:net'
+import { Readable } from 'node:stream'
 import { lookup } from 'node:dns/promises'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { verifyUserWithMfa } from './auth.js'
@@ -13,7 +16,21 @@ export function encryptionKey(): Buffer | null {
 
 export function qssClient(): QssClient {
   return new QssClient({
-    fetch: (url, init) => fetch(url, init),
+    // Conserva Host y TLS del dominio, pero solo conecta a la IP ya validada.
+    fetch: (url, init, address) => new Promise((resolve, reject) => {
+      const req = request(url, {
+        method: init.method, headers: init.headers, signal: init.signal, agent: false,
+        family: isIP(address),
+        lookup: (_host, _options, done) => done(null, address, isIP(address)),
+      }, response => {
+        const status = response.statusCode ?? 0
+        const ok = status >= 200 && status < 300
+        if (!ok) response.destroy()
+        resolve({ status, ok, body: Readable.toWeb(response) as ReadableStream<Uint8Array>, text: async () => '' })
+      })
+      req.on('error', reject)
+      req.end(init.body)
+    }),
     resolve: async (h) => (await lookup(h, { all: true })).map((a) => a.address),
   })
 }
@@ -41,8 +58,29 @@ export function webhookDeps(admin: Admin, key: Buffer): WebhookDeps {
 }
 
 export function syncDeps(admin: Admin, key: Buffer): SyncDeps {
+  const client = qssClient()
   return {
-    client: qssClient(),
+    client,
+    async pollPages(target, deadline) {
+      const { tenantId, baseUrl, apiKeyEnc } = target
+      if (Date.now() + 11000 >= deadline) return { applied: 0, complete: false }
+      const state = must(await admin.rpc('qss_begin_poll', { p_tenant: tenantId, p_key: apiKeyEnc, p_url: baseUrl }), 'qss_begin_poll')
+      let applied = 0
+      if (!state) return { applied, complete: false }
+      let cursor: string = state.cursor
+      const seen = new Set<string>()
+      while (Date.now() + 11000 < deadline) {
+        if (seen.has(cursor)) throw new Error('Cursor repetido')
+        seen.add(cursor)
+        const page = await client.orderPage(baseUrl, decryptSecret(apiKeyEnc, key), cursor)
+        applied += Number(must(await admin.rpc('qss_apply_page', {
+          p_tenant: tenantId, p_token: state.token, p_cursor: cursor, p_next: page.next, p_orders: page.orders,
+        }), 'qss_apply_page'))
+        if (!page.next) return { applied, complete: true }
+        cursor = page.next
+      }
+      return { applied, complete: false }
+    },
     decrypt: (b) => decryptSecret(b, key),
     async pollTargets(tenantId) {
       const rows = must(await admin.rpc('qss_poll_targets', { p_tenant: tenantId ?? null }), 'qss_poll_targets') as Array<{ tenant_id: string; base_url: string; api_key_enc: string }>

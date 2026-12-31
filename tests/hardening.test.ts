@@ -130,7 +130,7 @@ describe('ayudas del servidor', () => {
     expect(clientIp({})).toBe('unknown')
     expect(clientIp({ 'x-forwarded-for': 'x'.repeat(500) })).toHaveLength(64)
   })
-  it('allow: deja pasar si el límite lo permite, bloquea si no y no tumba el servicio si la base falla', async () => {
+  it('allow: deja pasar si el límite lo permite, bloquea si no y bloquea si la base falla', async () => {
     const rpc = vi.fn()
     rpc.mockResolvedValueOnce({ data: true, error: null })
     expect(await allow({ rpc } as any, LIMITS.webhook, 'ip')).toBe(true)
@@ -139,7 +139,9 @@ describe('ayudas del servidor', () => {
     expect(await allow({ rpc } as any, LIMITS.webhook, 'ip')).toBe(false)
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'down' } })
-    expect(await allow({ rpc } as any, LIMITS.webhook, 'ip')).toBe(true)
+    expect(await allow({ rpc } as any, LIMITS.webhook, 'ip')).toBe(false)
+    rpc.mockRejectedValueOnce(new Error('offline'))
+    expect(await allow({ rpc } as any, LIMITS.webhook, 'ip')).toBe(false)
     spy.mockRestore()
   })
 })

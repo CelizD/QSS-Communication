@@ -32,9 +32,9 @@ describe('configuración de despliegue', () => {
     const files = functionFiles(join(root, 'api'))
     expect(files.length, files.join('\n')).toBeLessThanOrEqual(12)
   })
-  it('las 5 tareas están registradas en el despachador y rechazan nombres desconocidos', async () => {
+  it('las 6 tareas están registradas en el despachador y rechazan nombres desconocidos', async () => {
     const mod = await import('../api/cron/[task]')
-    expect(Object.keys(mod.TASKS).sort()).toEqual(['document-alerts', 'qss-sync', 'retention', 'send-notifications', 'send-push'])
+    expect(Object.keys(mod.TASKS).sort()).toEqual(['document-alerts', 'qss-sync', 'retention', 'scan-attachments', 'send-notifications', 'send-push'])
     const res = (() => {
       const r: any = { headers: {} as Record<string, string>, code: 0, body: null as unknown }
       r.setHeader = (k: string, v: string) => (r.headers[k] = v)

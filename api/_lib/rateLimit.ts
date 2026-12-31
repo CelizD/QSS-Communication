@@ -15,21 +15,20 @@ export interface LimitRule {
   windowSeconds: number
 }
 
-/**
- * true = puede continuar. Si la base de datos falla se deja pasar (el límite es una defensa extra, no debe
- * tumbar el servicio) y se registra el error.
- */
+/** Ante una caída del contador se bloquea la solicitud. */
 export async function allow(admin: Pick<SupabaseClient, 'rpc'>, rule: LimitRule, subject: string): Promise<boolean> {
-  const { data, error } = await admin.rpc('rate_limit_hit', {
-    p_key: `${rule.name}:${subject}`.slice(0, 200),
-    p_limit: rule.limit,
-    p_window_seconds: rule.windowSeconds,
-  })
-  if (error) {
-    console.error('rate-limit failed', error.message)
-    return true
+  try {
+    const { data, error } = await admin.rpc('rate_limit_hit', {
+      p_key: `${rule.name}:${subject}`.slice(0, 200),
+      p_limit: rule.limit,
+      p_window_seconds: rule.windowSeconds,
+    })
+    if (!error) return data === true
+  } catch {
+    // El transporte también puede rechazar la promesa.
   }
-  return data === true
+  console.error('rate-limit unavailable', rule.name)
+  return false
 }
 
 export const LIMITS = {

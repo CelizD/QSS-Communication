@@ -37,6 +37,7 @@ export function groupByUser(rows: PendingRow[]): Map<string, PendingRow[]> {
 
 /** Envía UN correo por persona con todas sus novedades pendientes. Un fallo de una persona no detiene a las demás. */
 export async function sendDigests(deps: DigestDeps): Promise<{ sent: number; failed: number; skipped: number }> {
+  const deadline = Date.now() + 42000
   const rows = await deps.fetchPending()
   if (rows.length === 0) return { sent: 0, failed: 0, skipped: 0 }
   const groups = groupByUser(rows)
@@ -46,6 +47,8 @@ export async function sendDigests(deps: DigestDeps): Promise<{ sent: number; fai
   let skipped = 0
 
   for (const [userId, items] of groups) {
+    // Las reservas pendientes caducan sin consumir intentos.
+    if (Date.now() >= deadline) break
     const to = recipients.get(userId)
     if (!to?.email) {
       await deps.markSkipped(items.map((i) => i.id))
@@ -54,12 +57,13 @@ export async function sendDigests(deps: DigestDeps): Promise<{ sent: number; fai
     }
     try {
       await deps.send(to.email, digestEmail({ name: to.name, items, appUrl: deps.appUrl }))
-      await deps.markSent(items.map((i) => i.id))
-      sent += items.length
     } catch {
       await deps.markFailed(items.map((i) => ({ id: i.id, attempts: i.email_attempts + 1, final: i.email_attempts + 1 >= MAX_ATTEMPTS })))
       failed += items.length
+      continue
     }
+    await deps.markSent(items.map((i) => i.id))
+    sent += items.length
   }
   return { sent, failed, skipped }
 }

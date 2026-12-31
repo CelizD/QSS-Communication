@@ -138,6 +138,21 @@ describe('panel de la empresa', () => {
     await waitFor(() => expect(api.postMessage).toHaveBeenCalledWith('t1', 'Listo'))
   })
 
+  it('carga el historial usando el primer mensaje como cursor', async () => {
+    const page = Array.from({ length: 100 }, (_, i) => ({
+      id: String(i), sender_id: 'x', sender_name: 'Ana', sender_side: 'staff', body: 'Mensaje ' + i, created_at: '2026-12-13T10:00:00Z',
+    }))
+    api.listMessages.mockResolvedValueOnce(page).mockResolvedValueOnce([...page])
+      .mockResolvedValueOnce([{ ...page[0], id: 'old', body: 'Anterior' }])
+    render(<MemoryRouter><PanelPage memberships={[{ role: 'admin', tenant }]} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Mensajes' }))
+    fireEvent.click(await screen.findByText('Acceso a planta'))
+    fireEvent.click(await screen.findByText('Cargar mensajes anteriores'))
+    expect(await screen.findByText('Anterior')).toBeTruthy()
+    expect(api.listMessages).toHaveBeenCalledWith('t1', page[0])
+    expect(screen.getByText('Mensaje 99')).toBeTruthy()
+  })
+
   it('un viewer del personal no puede escribir ni publicar', async () => {
     render(<MemoryRouter><PanelPage memberships={[{ role: 'viewer', tenant }]} /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'Mensajes' }))
